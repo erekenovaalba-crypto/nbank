@@ -4,7 +4,7 @@ import models.comparison.ModelAssertions;
 import models.comparison.RuleVariants;
 import generators.AmountGenerator;
 import generators.RandomData;
-import iteration_1.BaseTest;
+import iteration_1.api.BaseTest;
 import models.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
