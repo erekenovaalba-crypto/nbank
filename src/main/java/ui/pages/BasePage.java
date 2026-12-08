@@ -21,8 +21,9 @@ public abstract class BasePage<T extends BasePage> {
     }
     public T checkAlertMessageAndAccept(String bankAlert){
         Alert alert = switchTo().alert();
-        assertThat(alert.getText()).contains(bankAlert);
+        String text = alert.getText();
         alert.accept();
+        assertThat(text).contains(bankAlert);
         return (T) this;
     }
 

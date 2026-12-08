@@ -23,6 +23,8 @@ public class BaseUiTest extends BaseTest {
         Configuration.baseUrl = configs.Config.getProperty("uiBaseUrl");
         Configuration.browser = configs.Config.getProperty("browser");
         Configuration.browserSize = configs.Config.getProperty("browserSize");
+        Configuration.pageLoadStrategy = "eager";
+        Configuration.pageLoadTimeout = 60000;
         Configuration.browserCapabilities.setCapability("selenoid:options",
                 Map.of("enableVNC", true, "enableLog", true)
         );
