@@ -1,19 +1,19 @@
 package iteration_2.api;
 
-import models.comparison.ModelAssertions;
-import models.comparison.RuleVariants;
-import generators.AmountGenerator;
-import generators.RandomData;
-import iteration_1.api.BaseTest;
-import models.*;
+import api.models.*;
+import api.models.comparison.ModelAssertions;
+import api.models.comparison.RuleVariants;
+import api.generators.AmountGenerator;
+import api.generators.RandomData;
+import iteration_1.ui.api.BaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import requests.steps.AdminSteps;
-import requests.steps.UserSteps;
-import spec.ResponseSpecs;
+import api.requests.steps.AdminSteps;
+import api.requests.steps.UserSteps;
+import api.spec.ResponseSpecs;
 
 import java.math.BigDecimal;
 import java.util.stream.Stream;
