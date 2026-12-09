@@ -1,434 +1,189 @@
 package iteration_2.ui;
 
-import com.codeborne.selenide.Condition;
-import com.codeborne.selenide.Configuration;
-import com.codeborne.selenide.Selenide;
-import com.codeborne.selenide.logevents.SelenideLogger;
-import models.CreateAccountResponse;
-import io.qameta.allure.selenide.AllureSelenide;
-import models.CreateUserRequest;
-import models.TransactionData;
-import models.TransactionType;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.BeforeAll;
+import api.generators.AmountGenerator;
+import api.generators.NameGenerator;
+import api.models.CreateAccountResponse;
+import api.models.CreateUserRequest;
+import api.models.TransactionData;
+import api.models.TransactionType;
+import api.models.UpdateProfileRequest;
+import api.requests.steps.AdminSteps;
+import api.requests.steps.UserSteps;
+import iteration_1.ui.BaseUiTest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.openqa.selenium.Alert;
-import requests.steps.AdminSteps;
-import requests.steps.UserSteps;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import ui.pages.BankAlert;
+import ui.pages.TransferPage;
 
 import java.math.BigDecimal;
-import java.util.Map;
+import java.util.stream.Stream;
 
-import static com.codeborne.selenide.Selenide.$;
-import static com.codeborne.selenide.Selenide.$$;
-import static com.codeborne.selenide.Selenide.$x;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-public class TransferMoneyTest {
+public class TransferMoneyTest extends BaseUiTest {
+    // номер счёта, которого нет в системе
+    private static final String NOT_EXISTING_ACCOUNT = "ACC99999";
 
-    @BeforeAll
-    public static void setupSelenoid() {
-        SelenideLogger.addListener("AllureSelenide", new AllureSelenide()
-                .screenshots(true)
-                .savePageSource(true));
-        Configuration.remote = "http://localhost:4444/wd/hub";
-        Configuration.baseUrl = "http://192.168.0.13:3000";
-        Configuration.browser = "chrome";
-        Configuration.browserSize = "1920x1080";
-        Configuration.pageLoadStrategy = "eager";   // не ждать полной загрузки всех ресурсов
-        Configuration.pageLoadTimeout = 60000;
-        Configuration.browserCapabilities.setCapability("selenoid:options",
-                Map.of("enableVNC", true, "enableLog", true));
-    }
+    private CreateUserRequest user;
+    private CreateAccountResponse sender;
+    private CreateAccountResponse ownReceiver;
+    private BigDecimal senderBalance;
 
-    // вход без формы: токен получаем через API и кладём в localStorage
-    private static void authAs(CreateUserRequest user) {
-        String token = UserSteps.login(user);
-        Selenide.open("/");
-        Selenide.executeJavaScript("localStorage.setItem(arguments[0], arguments[1]);", "authToken", token);
+    // у каждого теста свой пользователь с двумя счетами; на счёте отправителя есть деньги
+    @BeforeEach
+    public void setupUser() {
+        user = AdminSteps.createUser();
+        sender = UserSteps.createAccount(user);
+        ownReceiver = UserSteps.createAccount(user);
+        senderBalance = AmountGenerator.validDepositAmount();
+        UserSteps.fundAccount(user, sender.getId(), senderBalance);
+        authAsUser(user);
     }
 
     @Test
-    public void userCanTransferBetweenOwnAccountsTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+    public void userCanTransferMoneyBetweenOwnAccountsTest() {
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: перевод между своими счетами
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("50.1");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        // имя получателя фронтенд не проверяет, передаём username получателя
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, ownReceiver.getAccountNumber()));
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("✅ Successfully transferred $50.1 to account " + receiver.getAccountNumber() + "!");
-
-        // проверка на API: оба счёта существуют, балансы изменились
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("949.9"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(new BigDecimal("50.1"), within(new BigDecimal("0.005")));
-        // проверка на API: у отправителя транзакция TRANSFER_OUT, у получателя TRANSFER_IN
-        TransactionData out = UserSteps.singleTransaction(
-                UserSteps.getTransactions(user, sender.getId()), TransactionType.TRANSFER_OUT);
-        assertThat(out.getAmount()).isEqualByComparingTo(new BigDecimal("50.1"));
-        assertThat(out.getRelatedAccountId()).isEqualTo(receiver.getId());
-        TransactionData in = UserSteps.singleTransaction(
-                UserSteps.getTransactions(receiverOwner, receiver.getId()), TransactionType.TRANSFER_IN);
-        assertThat(in.getAmount()).isEqualByComparingTo(new BigDecimal("50.1"));
-        assertThat(in.getRelatedAccountId()).isEqualTo(sender.getId());
+        assertTransferSucceeded(user, ownReceiver, amount);
     }
 
     @Test
-    public void userCanTransferToAnotherUserTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        // получатель — другой пользователь
-        CreateUserRequest receiverOwner = AdminSteps.createUser();
-        CreateAccountResponse receiver = UserSteps.createAccount(receiverOwner);
-        authAs(user);
+    public void userCanTransferMoneyToAnotherUserTest() {
+        CreateUserRequest otherUser = AdminSteps.createUser();
+        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: перевод другому пользователю
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("200");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), otherUser.getUsername(), otherAccount.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, otherAccount.getAccountNumber()));
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("✅ Successfully transferred $200 to account " + receiver.getAccountNumber() + "!");
-
-        // проверка на API: оба счёта существуют, балансы изменились
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("800"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(new BigDecimal("200"), within(new BigDecimal("0.005")));
-        // проверка на API: у отправителя транзакция TRANSFER_OUT, у получателя TRANSFER_IN
-        TransactionData out = UserSteps.singleTransaction(
-                UserSteps.getTransactions(user, sender.getId()), TransactionType.TRANSFER_OUT);
-        assertThat(out.getAmount()).isEqualByComparingTo(new BigDecimal("200"));
-        assertThat(out.getRelatedAccountId()).isEqualTo(receiver.getId());
-        TransactionData in = UserSteps.singleTransaction(
-                UserSteps.getTransactions(receiverOwner, receiver.getId()), TransactionType.TRANSFER_IN);
-        assertThat(in.getAmount()).isEqualByComparingTo(new BigDecimal("200"));
-        assertThat(in.getRelatedAccountId()).isEqualTo(sender.getId());
+        assertTransferSucceeded(otherUser, otherAccount, amount);
     }
 
     @Test
     public void userCannotTransferWithoutConfirmationTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: чекбокс подтверждения не отмечен
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("50");
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .selectSenderAccount(sender.getAccountNumber())
+                .enterRecipientName(user.getUsername())
+                .enterRecipientAccount(ownReceiver.getAccountNumber())
+                .enterAmount(amount)
+                .clickSend()
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_NOT_CONFIRMED.getMessage());
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Please fill all fields and confirm.");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
+        assertNothingWasTransferred(user, ownReceiver);
     }
 
     @Test
     public void userCannotSubmitEmptyFormTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+        new TransferPage().open().confirmDetails().clickSend()
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_NOT_CONFIRMED.getMessage());
 
-        // действие на UI: пустая форма, чекбокс отмечен
-        Selenide.open("/transfer");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        assertNothingWasTransferred(user, ownReceiver);
+    }
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Please fill all fields and confirm.");
+    public static Stream<Arguments> invalidTransferAmounts() {
+        return Stream.of(
+                Arguments.of(BigDecimal.ZERO, BankAlert.TRANSFER_BELOW_MINIMUM),
+                Arguments.of(AmountGenerator.negativeAmount(AmountGenerator.MAX_TRANSFER), BankAlert.TRANSFER_BELOW_MINIMUM),
+                Arguments.of(AmountGenerator.amountAbove(AmountGenerator.MAX_TRANSFER), BankAlert.TRANSFER_ABOVE_LIMIT));
+    }
 
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
+    @MethodSource("invalidTransferAmounts")
+    @ParameterizedTest
+    public void userCannotTransferInvalidAmountTest(BigDecimal amount, BankAlert expectedAlert) {
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(expectedAlert.getMessage());
+
+        assertNothingWasTransferred(user, ownReceiver);
     }
 
     @Test
     public void userCannotTransferMoreThanBalanceTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("100"));
-        authAs(user);
+        BigDecimal amount = AmountGenerator.amountAbove(senderBalance);
 
-        // действие на UI: сумма больше баланса
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("101");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_INSUFFICIENT_FUNDS.getMessage());
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Error: Invalid transfer: insufficient funds or invalid accounts");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("100"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
+        assertNothingWasTransferred(user, ownReceiver);
     }
 
+    // если у получателя в профиле задано имя, то введённое имя должно с ним совпадать
     @Test
-    public void userCannotTransferAboveLimitTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+    public void userCannotTransferWithNameNotMatchingRecipientProfileTest() {
+        CreateUserRequest otherUser = AdminSteps.createUser();
+        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
+        UserSteps.updateName(otherUser, UpdateProfileRequest.builder().name(NameGenerator.validName()).build());
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: сумма выше лимита
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("10001");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), NameGenerator.validName(), otherAccount.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_RECIPIENT_NAME_MISMATCH.getMessage());
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Error: Transfer amount cannot exceed 10000");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
-    }
-
-    @Test
-    public void userCannotTransferZeroTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
-
-        // действие на UI: нулевая сумма
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("0");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
-
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Error: Transfer amount must be at least 0.01");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
-    }
-
-    @Test
-    public void userCannotTransferNegativeAmountTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
-
-        // действие на UI: отрицательная сумма
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(receiverOwner.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("-5");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
-
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ Error: Transfer amount must be at least 0.01");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
-    }
-
-    @Test
-    public void userCannotTransferWithWrongRecipientNameTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        // получатель — другой пользователь
-        CreateUserRequest receiverOwner = AdminSteps.createUser();
-        CreateAccountResponse receiver = UserSteps.createAccount(receiverOwner);
-        authAs(user);
-
-        // действие на UI: имя не совпадает с username владельца счёта
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue("WrongName");
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("50");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
-
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ The recipient name does not match the registered name.");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
+        assertNothingWasTransferred(otherUser, otherAccount);
     }
 
     @Test
     public void userCannotTransferToNotExistingAccountTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: номер счёта получателя не существует
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Name')]/following-sibling::input[1]").setValue(user.getUsername());
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]").setValue("ACC99999");
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("50");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), user.getUsername(), NOT_EXISTING_ACCOUNT, amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_ACCOUNT_NOT_FOUND.getMessage());
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).isEqualTo("❌ No user found with this account number.");
-
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
-        assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getBalance(user, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
-        assertThat(UserSteps.getTransactions(user, receiver.getId())).isEmpty();
+        assertNothingWasTransferred(user, ownReceiver);
     }
 
+    // поле "Recipient Name" фронтенд не проверяет: перевод идёт по номеру счёта получателя
     @Test
-    public void userCannotTransferWithEmptyRecipientNameTest() {
-        // подготовка: пользователь, два счёта, деньги на счёте отправителя
-        CreateUserRequest user = AdminSteps.createUser();
-        CreateAccountResponse sender = UserSteps.createAccount(user);
-        CreateAccountResponse receiver = UserSteps.createAccount(user);
-        CreateUserRequest receiverOwner = user;
-        UserSteps.fundAccount(user, sender.getId(), new BigDecimal("1000"));
-        authAs(user);
+    public void userCanTransferWithAnyRecipientNameTest() {
+        CreateUserRequest otherUser = AdminSteps.createUser();
+        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
+        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        // действие на UI: имя получателя не заполнено
-        Selenide.open("/transfer");
-        $("select").selectOptionContainingText(sender.getAccountNumber() + " (");
-        $x("//label[contains(.,'Recipient Account Number')]/following-sibling::input[1]")
-                .setValue(receiver.getAccountNumber());
-        $x("//label[contains(.,'Amount')]/following-sibling::input[1]").setValue("20");
-        $("input[type=checkbox]").setSelected(true);
-        $$("button").findBy(Condition.text("Send Transfer")).click();
+        new TransferPage().open()
+                .transfer(sender.getAccountNumber(), NameGenerator.validName(), otherAccount.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, otherAccount.getAccountNumber()));
 
-        // проверка на UI: текст alert
-        Alert alert = Selenide.switchTo().alert();
-        String text = alert.getText();
-        alert.accept();
-        assertThat(text).startsWith("❌");
+        assertTransferSucceeded(otherUser, otherAccount, amount);
+    }
 
-        // проверка на API: счета существуют, деньги не ушли, переводов нет
+    // API: деньги ушли, у обоих счетов есть транзакции
+    private void assertTransferSucceeded(CreateUserRequest receiverOwner, CreateAccountResponse receiver, BigDecimal amount) {
         assertThat(UserSteps.getBalance(user, sender.getId()))
-                .isCloseTo(new BigDecimal("1000"), within(new BigDecimal("0.005")));
+                .isCloseTo(senderBalance.subtract(amount), within(AmountGenerator.BALANCE_DELTA));
         assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
-                .isCloseTo(BigDecimal.ZERO, within(new BigDecimal("0.005")));
+                .isCloseTo(amount, within(AmountGenerator.BALANCE_DELTA));
+
+        TransactionData out = UserSteps.singleTransaction(
+                UserSteps.getTransactions(user, sender.getId()), TransactionType.TRANSFER_OUT);
+        assertThat(out.getAmount()).isEqualByComparingTo(amount);
+        assertThat(out.getRelatedAccountId()).isEqualTo(receiver.getId());
+
+        TransactionData in = UserSteps.singleTransaction(
+                UserSteps.getTransactions(receiverOwner, receiver.getId()), TransactionType.TRANSFER_IN);
+        assertThat(in.getAmount()).isEqualByComparingTo(amount);
+        assertThat(in.getRelatedAccountId()).isEqualTo(sender.getId());
+    }
+
+    // API: деньги остались на месте, у получателя нет транзакций
+    private void assertNothingWasTransferred(CreateUserRequest receiverOwner, CreateAccountResponse receiver) {
+        assertThat(UserSteps.getBalance(user, sender.getId()))
+                .isCloseTo(senderBalance, within(AmountGenerator.BALANCE_DELTA));
+        assertThat(UserSteps.getBalance(receiverOwner, receiver.getId()))
+                .isCloseTo(BigDecimal.ZERO, within(AmountGenerator.BALANCE_DELTA));
         assertThat(UserSteps.getTransactions(receiverOwner, receiver.getId())).isEmpty();
     }
 }
