@@ -2,13 +2,11 @@ package iteration_2.ui;
 
 import api.generators.AmountGenerator;
 import api.models.CreateAccountResponse;
-import api.models.CreateUserRequest;
 import api.models.TransactionData;
 import api.models.TransactionType;
-import api.requests.steps.AdminSteps;
 import api.requests.steps.UserSteps;
 import com.codeborne.selenide.Condition;
-import iteration_1.ui.BaseUiTest;
+import common.annotations.UserSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,16 +22,13 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-public class DepositMoneyTest extends BaseUiTest {
-    private CreateUserRequest user;
+public class DepositMoneyTest extends UserUiTest {
     private CreateAccountResponse account;
 
-    // у каждого теста свой пользователь и свой пустой счёт; вход без формы
+    // пользователя и вход создаёт @UserSession; здесь только пустой счёт
     @BeforeEach
-    public void setupUser() {
-        user = AdminSteps.createUser();
+    public void setupAccount() {
         account = UserSteps.createAccount(user);
-        authAsUser(user);
     }
 
     public static Stream<Arguments> validDepositAmounts() {
@@ -43,6 +38,7 @@ public class DepositMoneyTest extends BaseUiTest {
                 Arguments.of(AmountGenerator.validDepositAmount()));
     }
 
+    @UserSession
     @MethodSource("validDepositAmounts")
     @ParameterizedTest
     public void userCanDepositMoneyTest(BigDecimal amount) {
@@ -66,6 +62,7 @@ public class DepositMoneyTest extends BaseUiTest {
                 Arguments.of(AmountGenerator.amountAbove(AmountGenerator.MAX_DEPOSIT), BankAlert.DEPOSIT_ABOVE_LIMIT));
     }
 
+    @UserSession
     @MethodSource("invalidDepositAmounts")
     @ParameterizedTest
     public void userCannotDepositInvalidAmountTest(BigDecimal amount, BankAlert expectedAlert) {
@@ -75,6 +72,7 @@ public class DepositMoneyTest extends BaseUiTest {
         assertAccountIsEmpty();
     }
 
+    @UserSession
     @Test
     public void userCannotDepositWithoutAmountTest() {
         new DepositPage().open().selectAccount(account.getAccountNumber()).clickDeposit()
@@ -83,6 +81,7 @@ public class DepositMoneyTest extends BaseUiTest {
         assertAccountIsEmpty();
     }
 
+    @UserSession
     @Test
     public void userCannotDepositWithoutSelectingAccountTest() {
         new DepositPage().open().enterAmount(AmountGenerator.validDepositAmount()).clickDeposit()

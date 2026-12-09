@@ -7,9 +7,9 @@ import api.models.CreateUserRequest;
 import api.models.TransactionData;
 import api.models.TransactionType;
 import api.models.UpdateProfileRequest;
-import api.requests.steps.AdminSteps;
 import api.requests.steps.UserSteps;
-import iteration_1.ui.BaseUiTest;
+import common.annotations.UserSession;
+import common.storage.SessionStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,72 +24,70 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-public class TransferMoneyTest extends BaseUiTest {
+// все тесты идут с @UserSession(2): первый пользователь входит в систему, второй - получатель
+public class TransferMoneyTest extends UserUiTest {
     // номер счёта, которого нет в системе
     private static final String NOT_EXISTING_ACCOUNT = "ACC99999";
 
-    private CreateUserRequest user;
     private CreateAccountResponse sender;
     private CreateAccountResponse ownReceiver;
+    private CreateUserRequest otherUser;
+    private CreateAccountResponse otherAccount;
     private BigDecimal senderBalance;
 
-    // у каждого теста свой пользователь с двумя счетами; на счёте отправителя есть деньги
+    // два счёта у пользователя (на счёте отправителя есть деньги) и счёт у второго пользователя
     @BeforeEach
-    public void setupUser() {
-        user = AdminSteps.createUser();
+    public void setupAccounts() {
         sender = UserSteps.createAccount(user);
         ownReceiver = UserSteps.createAccount(user);
+        otherUser = SessionStorage.getUser(2);
+        otherAccount = UserSteps.createAccount(otherUser);
         senderBalance = AmountGenerator.validDepositAmount();
         UserSteps.fundAccount(user, sender.getId(), senderBalance);
-        authAsUser(user);
     }
 
+    @UserSession(2)
     @Test
     public void userCanTransferMoneyBetweenOwnAccountsTest() {
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
+        BigDecimal amount = randomTransferAmount();
 
-        // имя получателя фронтенд не проверяет, передаём username получателя
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
-                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, ownReceiver.getAccountNumber()));
+        transferToOwnAccount(amount).checkAlertMessageAndAccept(successAlert(amount, ownReceiver));
 
         assertTransferSucceeded(user, ownReceiver, amount);
     }
 
+    @UserSession(2)
     @Test
     public void userCanTransferMoneyToAnotherUserTest() {
-        CreateUserRequest otherUser = AdminSteps.createUser();
-        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
+        BigDecimal amount = randomTransferAmount();
 
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), otherUser.getUsername(), otherAccount.getAccountNumber(), amount)
-                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, otherAccount.getAccountNumber()));
+        transfer(otherUser.getUsername(), otherAccount.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(successAlert(amount, otherAccount));
 
         assertTransferSucceeded(otherUser, otherAccount, amount);
     }
 
+    @UserSession(2)
     @Test
     public void userCannotTransferWithoutConfirmationTest() {
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
-
         new TransferPage().open()
-                .selectSenderAccount(sender.getAccountNumber())
+                .selectAccount(sender.getAccountNumber())
                 .enterRecipientName(user.getUsername())
                 .enterRecipientAccount(ownReceiver.getAccountNumber())
-                .enterAmount(amount)
+                .enterAmount(randomTransferAmount())
                 .clickSend()
                 .checkAlertMessageAndAccept(BankAlert.TRANSFER_NOT_CONFIRMED.getMessage());
 
-        assertNothingWasTransferred(user, ownReceiver);
+        assertNothingWasTransferred();
     }
 
+    @UserSession(2)
     @Test
     public void userCannotSubmitEmptyFormTest() {
         new TransferPage().open().confirmDetails().clickSend()
                 .checkAlertMessageAndAccept(BankAlert.TRANSFER_NOT_CONFIRMED.getMessage());
 
-        assertNothingWasTransferred(user, ownReceiver);
+        assertNothingWasTransferred();
     }
 
     public static Stream<Arguments> invalidTransferAmounts() {
@@ -99,65 +97,74 @@ public class TransferMoneyTest extends BaseUiTest {
                 Arguments.of(AmountGenerator.amountAbove(AmountGenerator.MAX_TRANSFER), BankAlert.TRANSFER_ABOVE_LIMIT));
     }
 
+    @UserSession(2)
     @MethodSource("invalidTransferAmounts")
     @ParameterizedTest
     public void userCannotTransferInvalidAmountTest(BigDecimal amount, BankAlert expectedAlert) {
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
-                .checkAlertMessageAndAccept(expectedAlert.getMessage());
+        transferToOwnAccount(amount).checkAlertMessageAndAccept(expectedAlert.getMessage());
 
-        assertNothingWasTransferred(user, ownReceiver);
+        assertNothingWasTransferred();
     }
 
+    @UserSession(2)
     @Test
     public void userCannotTransferMoreThanBalanceTest() {
-        BigDecimal amount = AmountGenerator.amountAbove(senderBalance);
-
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), user.getUsername(), ownReceiver.getAccountNumber(), amount)
+        transferToOwnAccount(AmountGenerator.amountAbove(senderBalance))
                 .checkAlertMessageAndAccept(BankAlert.TRANSFER_INSUFFICIENT_FUNDS.getMessage());
 
-        assertNothingWasTransferred(user, ownReceiver);
+        assertNothingWasTransferred();
     }
 
     // если у получателя в профиле задано имя, то введённое имя должно с ним совпадать
+    @UserSession(2)
     @Test
     public void userCannotTransferWithNameNotMatchingRecipientProfileTest() {
-        CreateUserRequest otherUser = AdminSteps.createUser();
-        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
         UserSteps.updateName(otherUser, UpdateProfileRequest.builder().name(NameGenerator.validName()).build());
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
 
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), NameGenerator.validName(), otherAccount.getAccountNumber(), amount)
+        transfer(NameGenerator.validName(), otherAccount.getAccountNumber(), randomTransferAmount())
                 .checkAlertMessageAndAccept(BankAlert.TRANSFER_RECIPIENT_NAME_MISMATCH.getMessage());
 
         assertNothingWasTransferred(otherUser, otherAccount);
     }
 
+    @UserSession(2)
     @Test
     public void userCannotTransferToNotExistingAccountTest() {
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
-
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), user.getUsername(), NOT_EXISTING_ACCOUNT, amount)
+        transfer(user.getUsername(), NOT_EXISTING_ACCOUNT, randomTransferAmount())
                 .checkAlertMessageAndAccept(BankAlert.TRANSFER_ACCOUNT_NOT_FOUND.getMessage());
 
-        assertNothingWasTransferred(user, ownReceiver);
+        assertNothingWasTransferred();
     }
 
-    // поле "Recipient Name" фронтенд не проверяет: перевод идёт по номеру счёта получателя
+    // если у получателя имя в профиле не задано, "Recipient Name" может быть любым
+    @UserSession(2)
     @Test
     public void userCanTransferWithAnyRecipientNameTest() {
-        CreateUserRequest otherUser = AdminSteps.createUser();
-        CreateAccountResponse otherAccount = UserSteps.createAccount(otherUser);
-        BigDecimal amount = AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
+        BigDecimal amount = randomTransferAmount();
 
-        new TransferPage().open()
-                .transfer(sender.getAccountNumber(), NameGenerator.validName(), otherAccount.getAccountNumber(), amount)
-                .checkAlertMessageAndAccept(BankAlert.TRANSFER_SUCCESSFULLY.format(amount, otherAccount.getAccountNumber()));
+        transfer(NameGenerator.validName(), otherAccount.getAccountNumber(), amount)
+                .checkAlertMessageAndAccept(successAlert(amount, otherAccount));
 
         assertTransferSucceeded(otherUser, otherAccount, amount);
+    }
+
+    private BigDecimal randomTransferAmount() {
+        return AmountGenerator.randomAmount(AmountGenerator.MIN_AMOUNT, senderBalance);
+    }
+
+    // UI: открыть страницу и перевести со счёта отправителя
+    private TransferPage transfer(String recipientName, String recipientAccountNumber, BigDecimal amount) {
+        return new TransferPage().open()
+                .transfer(sender.getAccountNumber(), recipientName, recipientAccountNumber, amount);
+    }
+
+    // имя получателя фронтенд не проверяет, если оно не задано в профиле: передаём username
+    private TransferPage transferToOwnAccount(BigDecimal amount) {
+        return transfer(user.getUsername(), ownReceiver.getAccountNumber(), amount);
+    }
+
+    private String successAlert(BigDecimal amount, CreateAccountResponse receiver) {
+        return BankAlert.TRANSFER_SUCCESSFULLY.format(amount, receiver.getAccountNumber());
     }
 
     // API: деньги ушли, у обоих счетов есть транзакции
@@ -176,6 +183,11 @@ public class TransferMoneyTest extends BaseUiTest {
                 UserSteps.getTransactions(receiverOwner, receiver.getId()), TransactionType.TRANSFER_IN);
         assertThat(in.getAmount()).isEqualByComparingTo(amount);
         assertThat(in.getRelatedAccountId()).isEqualTo(sender.getId());
+    }
+
+    // API: деньги остались на месте, у собственного счёта-получателя нет транзакций
+    private void assertNothingWasTransferred() {
+        assertNothingWasTransferred(user, ownReceiver);
     }
 
     // API: деньги остались на месте, у получателя нет транзакций

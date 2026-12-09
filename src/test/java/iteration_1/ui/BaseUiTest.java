@@ -1,18 +1,20 @@
 package iteration_1.ui;
 
-import api.models.CreateUserRequest;
-import api.spec.RequestSpecs;
 import com.codeborne.selenide.Configuration;
-import com.codeborne.selenide.Selenide;
 import com.codeborne.selenide.logevents.SelenideLogger;
+import common.extension.AdminSessionExtension;
+import common.extension.BrowserMatchExtension;
+import common.extension.UserSessionExtension;
 import io.qameta.allure.selenide.AllureSelenide;
 import iteration_1.ui.api.BaseTest;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.Map;
 
-import static com.codeborne.selenide.Selenide.executeJavaScript;
-
+@ExtendWith(BrowserMatchExtension.class)
+@ExtendWith(AdminSessionExtension.class)
+@ExtendWith(UserSessionExtension.class)
 public class BaseUiTest extends BaseTest {
     @BeforeAll
     public static void setupSelenoid() {
@@ -28,13 +30,5 @@ public class BaseUiTest extends BaseTest {
         Configuration.browserCapabilities.setCapability("selenoid:options",
                 Map.of("enableVNC", true, "enableLog", true)
         );
-    }
-    public void authAsUser(String username, String password){
-        Selenide.open("/");
-        String userAuthHeader = RequestSpecs.getUserAuthHeader(username,password);
-        executeJavaScript("localStorage.setItem('authToken', arguments[0]);", userAuthHeader);
-    }
-    public void authAsUser(CreateUserRequest createUserRequest){
-        authAsUser(createUserRequest.getUsername(),createUserRequest.getPassword());
     }
 }

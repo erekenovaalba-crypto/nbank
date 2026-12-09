@@ -1,11 +1,10 @@
 package ui.pages;
 
-import com.codeborne.selenide.Selectors;
 import com.codeborne.selenide.SelenideElement;
 
 import static com.codeborne.selenide.Selenide.$;
 
-public class LoginPage extends BasePage<LoginPage>{
+public class LoginPage extends CredentialsFormPage<LoginPage>{
 
     private SelenideElement button =  $("button");
     @Override
@@ -13,8 +12,7 @@ public class LoginPage extends BasePage<LoginPage>{
         return "/login";
     }
     public LoginPage login(String username, String password){
-        usernameInput.sendKeys(username);
-        passwordInput.sendKeys(password);
+        enterCredentials(username, password);
         button.click();
         return this;
     }
