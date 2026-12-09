@@ -1,12 +1,9 @@
 package iteration_2.ui;
 
 import api.generators.NameGenerator;
-import api.models.CreateUserRequest;
-import api.requests.steps.AdminSteps;
 import api.requests.steps.UserSteps;
 import com.codeborne.selenide.Condition;
-import iteration_1.ui.BaseUiTest;
-import org.junit.jupiter.api.BeforeEach;
+import common.annotations.UserSession;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,16 +17,9 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class UpdateNameTest extends BaseUiTest {
-    private CreateUserRequest user;
+public class UpdateNameTest extends UserUiTest {
 
-    // новый пользователь, у которого имя ещё не задано; вход без формы
-    @BeforeEach
-    public void setupUser() {
-        user = AdminSteps.createUser();
-        authAsUser(user);
-    }
-
+    @UserSession
     @Test
     public void userCanUpdateNameTest() {
         String name = NameGenerator.validName();
@@ -37,7 +27,7 @@ public class UpdateNameTest extends BaseUiTest {
         // UI: смена имени, alert и новое имя в приветствии на Dashboard
         new EditProfilePage().open().changeName(name)
                 .checkAlertMessageAndAccept(BankAlert.NAME_UPDATED_SUCCESSFULLY.getMessage());
-        new UserDashboard().open().getWelcomeText().shouldHave(Condition.text("Welcome, " + name + "!"));
+        new UserDashboard().open().getWelcomeText().shouldHave(Condition.text(UserDashboard.welcomeMessage(name)));
 
         // API: имя сохранилось в профиле
         assertThat(UserSteps.getProfile(user).getName()).isEqualTo(name);
@@ -46,6 +36,7 @@ public class UpdateNameTest extends BaseUiTest {
     // ДЕФЕКТ: после смены имени шапка продолжает показывать "Noname", хотя приветствие уже новое.
     // TODO: уточнить, обновляется ли шапка после перезагрузки страницы или повторного входа.
     @Disabled("Дефект: имя в шапке не обновляется после смены имени")
+    @UserSession
     @Test
     public void headerShowsNewNameAfterUpdateTest() {
         String name = NameGenerator.validName();
@@ -63,6 +54,7 @@ public class UpdateNameTest extends BaseUiTest {
                 Arguments.of(NameGenerator.nameWithDigit()));
     }
 
+    @UserSession
     @MethodSource("invalidNames")
     @ParameterizedTest
     public void userCannotUpdateNameWithInvalidDataTest(String name) {
@@ -73,6 +65,7 @@ public class UpdateNameTest extends BaseUiTest {
         assertThat(UserSteps.getProfile(user).getName()).isNull();
     }
 
+    @UserSession
     @Test
     public void userCannotUpdateNameWithEmptyValueTest() {
         new EditProfilePage().open().saveWithoutName()

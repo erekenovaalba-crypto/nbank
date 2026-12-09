@@ -1,17 +1,16 @@
 package ui.pages;
 
-import com.codeborne.selenide.Condition;
 import com.codeborne.selenide.Selectors;
-import com.codeborne.selenide.SelenideElement;
 import lombok.Getter;
+import ui.elements.Button;
+import ui.elements.TextInput;
 
 import static com.codeborne.selenide.Selenide.$;
-import static com.codeborne.selenide.Selenide.$$;
 
 @Getter
 public class EditProfilePage extends BasePage<EditProfilePage> {
-    private final SelenideElement nameInput = $(Selectors.byAttribute("placeholder", "Enter new name"));
-    private final SelenideElement saveButton = $$("button").findBy(Condition.text("Save Changes"));
+    private final TextInput nameInput = new TextInput($(Selectors.byAttribute("placeholder", "Enter new name")));
+    private final Button saveButton = Button.withText("Save Changes");
 
     @Override
     public String url() {
@@ -19,7 +18,7 @@ public class EditProfilePage extends BasePage<EditProfilePage> {
     }
 
     public EditProfilePage changeName(String name) {
-        nameInput.setValue(name);
+        nameInput.enter(name);
         saveButton.click();
         return this;
     }

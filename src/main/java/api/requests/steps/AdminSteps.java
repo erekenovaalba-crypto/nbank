@@ -65,6 +65,12 @@ public class AdminSteps {
                Endpoint.ADMIN_USER,ResponseSpecs.requestResponseOK())
                .getAll(CreateUserResponse[].class);
     }
+    public static List<CreateUserResponse> getAllUsers() {
+        return (List<CreateUserResponse>) new ValidatedCrudRequesters<CreateUserResponse>(
+                RequestSpecs.adminSpec(),
+                Endpoint.ADMIN_USER,
+                ResponseSpecs.requestResponseOK()).getAll(CreateUserResponse[].class);
+    }
 
     public static Optional<CreateUserResponse> findUser(long id) {
         return getUsers().stream()
