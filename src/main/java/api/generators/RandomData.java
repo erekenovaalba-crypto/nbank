@@ -31,6 +31,12 @@ public class RandomData {
         return RandomStringUtils.randomAlphabetic(SHORTEST_USERNAME_LENGTH, GeneratingRules.USERNAME_MIN_LENGTH);
     }
 
+    // логин допустимой длины с одним запрещённым символом в конце: ломается только правило про символы
+    public static String getUsernameWithForbiddenChar(char forbiddenChar) {
+        return RandomStringUtils.randomAlphabetic(GeneratingRules.USERNAME_MIN_LENGTH, GeneratingRules.USERNAME_MAX_LENGTH)
+                + forbiddenChar;
+    }
+
     public static long getNonExistentAccountId() {
         return ThreadLocalRandom.current().nextLong(NON_EXISTENT_ACCOUNT_ID_MIN, NON_EXISTENT_ACCOUNT_ID_MAX);
     }

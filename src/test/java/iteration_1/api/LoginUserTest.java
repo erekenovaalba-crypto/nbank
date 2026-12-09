@@ -1,4 +1,4 @@
-package iteration_1.ui.api;
+package iteration_1.api;
 
 import api.models.AuthConstants;
 import api.models.CreateUserRequest;

@@ -1,18 +1,18 @@
 package iteration_1.ui;
 
+import api.generators.RandomData;
 import api.generators.RandomModelGenerator;
 import api.models.CreateUserRequest;
 import api.models.CreateUserResponse;
 import api.models.comparison.ModelAssertions;
 import api.requests.steps.AdminSteps;
 import common.annotations.AdminSession;
-import iteration_1.ui.BaseUiTest;
 import org.junit.jupiter.api.Test;
+import ui.elements.UserBadge;
 import ui.pages.AdminPanel;
 import ui.pages.BankAlert;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CreateUserTest extends BaseUiTest {
 
@@ -21,10 +21,11 @@ public class CreateUserTest extends BaseUiTest {
     public void adminCanCreateUserTest() {
         CreateUserRequest newUser = RandomModelGenerator.generate(CreateUserRequest.class);
 
-        assertTrue(new AdminPanel().open().createUser(newUser.getUsername(), newUser.getPassword())
+        UserBadge newUserBadge = new AdminPanel().open().createUser(newUser.getUsername(), newUser.getPassword())
                 .checkAlertMessageAndAccept(BankAlert.USER_CREATED_SUCCESSFULLY.getMessage())
-                .getAllUsers(newUser.getUsername()).stream().anyMatch(userBadge -> userBadge.getUsername().equals(newUser.getUsername())));
-
+                .findUserByUsername(newUser.getUsername());
+        assertThat(newUserBadge)
+                .as("UserBadge should be exist on Dashboard after user Creation").isNotNull();
         CreateUserResponse createdUser = AdminSteps.getAllUsers().stream()
                 .filter(user -> user.getUsername().equals(newUser.getUsername()))
                 .findFirst().get();
@@ -36,11 +37,11 @@ public class CreateUserTest extends BaseUiTest {
     @AdminSession
     public void adminCannotCreateUserWithInvalidDataTest() {
         CreateUserRequest newUser = RandomModelGenerator.generate(CreateUserRequest.class);
-        newUser.setUsername("a");
+        newUser.setUsername(RandomData.getTooShortUsername());
 
-        assertTrue(new AdminPanel().open().createUser(newUser.getUsername(), newUser.getPassword())
+        new AdminPanel().open().createUser(newUser.getUsername(), newUser.getPassword())
                 .checkAlertMessageAndAccept(BankAlert.USERNAME_MUST_BE_BETWEEN_3_AND_15_CHARACTERS.getMessage())
-                .getAllUsers().stream().noneMatch(userBadge -> userBadge.getUsername().equals(newUser.getUsername())));
+                .shouldNotHaveUser(newUser.getUsername());
 
         long usersWithSameUsernameAsNewUser = AdminSteps.getUsers().stream()
                 .filter(user -> user.getUsername().equals(newUser.getUsername())).count();

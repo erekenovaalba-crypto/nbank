@@ -21,7 +21,8 @@ public enum ErrorMessage {
 
     USERNAME_BLANK("Username cannot be blank"),
     USERNAME_INVALID_LENGTH("Username must be between " + GeneratingRules.USERNAME_MIN_LENGTH
-            + " and " + GeneratingRules.USERNAME_MAX_LENGTH + " characters");
+            + " and " + GeneratingRules.USERNAME_MAX_LENGTH + " characters"),
+    USERNAME_INVALID_CHARACTERS("Username must contain only letters, digits, dashes, underscores, and dots");
 
     private final String message;
 
