@@ -7,7 +7,12 @@ public final class GeneratingRules {
     // логин: от 3 до 15 символов
     public static final int USERNAME_MIN_LENGTH = 3;
     public static final int USERNAME_MAX_LENGTH = 15;
-    public static final String USERNAME = "[A-Za-z0-9]{" + USERNAME_MIN_LENGTH + "," + USERNAME_MAX_LENGTH + "}";
+    // для генерируемых логинов берём длину побольше минимальной: пользователи не удаляются, и короткие логины
+    // (3-4 символа) рано или поздно совпадают с уже существующими -> 400 "Username already exists"
+    public static final int USERNAME_GENERATED_MIN_LENGTH = 8;
+    public static final String USERNAME = "[A-Za-z0-9]{" + USERNAME_GENERATED_MIN_LENGTH + "," + USERNAME_MAX_LENGTH + "}";
+    // символы, которых в логине быть не должно (для негативных тестов): каждый проверяется отдельным кейсом
+    public static final String USERNAME_FORBIDDEN_CHARS = "$%";
 
     // пароль: заглавные, строчные, цифры и спецсимвол $ (его сервер принимает точно)
     public static final int PASSWORD_UPPER_COUNT = 3;

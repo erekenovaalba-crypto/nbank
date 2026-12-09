@@ -42,16 +42,17 @@ public class AdminSteps {
                 .post(request);
     }
 
-    // создание, которое должно вернуть 400 с ошибкой по полю.
+    // создание, которое должно вернуть 400 с ошибками по полю: проверяем весь список ошибок, порядок не важен.
     public static void createUserExpectingFieldError(CreateUserRequest request, JsonField field,
-                                                     ErrorMessage message) {
+                                                     List<ErrorMessage> expectedMessages) {
         Map<String, List<String>> errors = new CrudRequester(
                 RequestSpecs.adminSpec(), Endpoint.ADMIN_USER, ResponseSpecs.requestResponseBadRequest())
                 .post(request)
                 .extract().as(new TypeRef<Map<String, List<String>>>() {});
         assertThat(errors.get(field.getName()))
                 .as("Ошибки по полю " + field.getName())
-                .contains(message.getMessage());
+                .containsExactlyInAnyOrderElementsOf(
+                        expectedMessages.stream().map(ErrorMessage::getMessage).toList());
     }
 
     public static List<CreateUserResponse> getUsers() {
