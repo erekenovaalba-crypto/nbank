@@ -1,4 +1,4 @@
-package iteration_1;
+package iteration_1.api;
 
 import io.restassured.specification.RequestSpecification;
 import models.comparison.ModelAssertions;
