@@ -7,6 +7,7 @@ import lombok.Getter;
 import static com.codeborne.selenide.Selenide.$;
 @Getter
 public class UserDashboard extends BasePage<UserDashboard>{
+
     // имя по умолчанию, пока пользователь не задал своё
     public static final String DEFAULT_USER_NAME = "noname";
     private static final String WELCOME_MESSAGE_TEMPLATE = "Welcome, %s!";
@@ -25,13 +26,11 @@ public class UserDashboard extends BasePage<UserDashboard>{
         return this;
     }
 
-    // переход на страницу редактирования профиля, цепочка не прерывается
+    public static String welcomeMessage(String name) {
+        return String.format(WELCOME_MESSAGE_TEMPLATE, name);
+    }
     public EditProfilePage goToEditProfile() {
         return getPage(EditProfilePage.class).open();
     }
 
-    // текст приветствия на Dashboard
-    public static String welcomeMessage(String name){
-        return String.format(WELCOME_MESSAGE_TEMPLATE, name);
-    }
 }

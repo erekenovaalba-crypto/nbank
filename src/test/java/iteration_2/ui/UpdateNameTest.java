@@ -24,14 +24,12 @@ public class UpdateNameTest extends UserUiTest {
     public void userCanUpdateNameTest() {
         String name = NameGenerator.validName();
 
-        // UI: смена имени, alert и новое имя в приветствии на Dashboard
         new EditProfilePage().open()
                 .changeName(name)
                 .checkAlertMessageAndAccept(BankAlert.NAME_UPDATED_SUCCESSFULLY.getMessage())
                 .goToDashboard()
                 .getWelcomeText().shouldHave(Condition.text(UserDashboard.welcomeMessage(name)));
 
-        // API: имя сохранилось в профиле
         assertThat(UserSteps.getProfile(user).getName()).isEqualTo(name);
     }
 

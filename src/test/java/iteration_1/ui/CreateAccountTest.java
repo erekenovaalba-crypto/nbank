@@ -14,6 +14,7 @@ public class CreateAccountTest extends BaseUiTest{
     @Test
     @UserSession
     public void userCanCreateAccountTest() {
+
         // alert приходит после ответа сервера: сначала ждём его, и только потом проверяем API
         new UserDashboard().open().createNewAccount()
                 .checkAlertMessageAndAccept(BankAlert.ACCOUNT_CREATED_SUCCESSFULLY.getMessage());
@@ -21,5 +22,6 @@ public class CreateAccountTest extends BaseUiTest{
         List<CreateAccountResponse> createAccounts = SessionStorage.getSteps().getAllAccounts();
         assertThat(createAccounts).hasSize(1);
         assertThat(createAccounts.getFirst().getBalance()).isZero();
+
     }
 }
