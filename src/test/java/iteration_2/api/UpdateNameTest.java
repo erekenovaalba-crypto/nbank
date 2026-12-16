@@ -4,7 +4,7 @@ import api.models.*;
 import api.models.comparison.ModelAssertions;
 import api.generators.NameGenerator;
 import api.generators.RandomModelGenerator;
-import iteration_1.ui.api.BaseTest;
+import iteration_1.api.BaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;

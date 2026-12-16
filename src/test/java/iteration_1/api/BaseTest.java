@@ -1,4 +1,4 @@
-package iteration_1.ui.api;
+package iteration_1.api;
 
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;

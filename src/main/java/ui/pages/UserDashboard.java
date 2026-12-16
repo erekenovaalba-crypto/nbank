@@ -13,7 +13,7 @@ public class UserDashboard extends BasePage<UserDashboard>{
     private static final String WELCOME_MESSAGE_TEMPLATE = "Welcome, %s!";
 
     private final SelenideElement welcomeText = $(Selectors.byClassName("welcome-text"));
-    private final SelenideElement createNewAccount = $(Selectors.byText("➕ Create New Account"));
+    private final SelenideElement createNewAccount = $(Selectors.withText("Create New Account"));
     // имя пользователя в шапке (рядом с логином)
     private final SelenideElement userNameInHeader = $(Selectors.byClassName("user-name"));
 
