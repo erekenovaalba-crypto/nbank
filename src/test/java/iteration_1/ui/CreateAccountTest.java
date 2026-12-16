@@ -16,12 +16,11 @@ public class CreateAccountTest extends BaseUiTest{
     public void userCanCreateAccountTest() {
         CreateUserRequest user = AdminSteps.createUser();
         authAsUser(user);
-       new UserDashboard().open().createNewAccount();
-    List<CreateAccountResponse> createAccounts =  new UserSteps(user.getUsername(),user.getPassword())
-             .getAllAccounts();
-    assertThat(createAccounts).hasSize(1);
-        new UserDashboard().checkAlertMessageAndAccept
-                (BankAlert.ACCOUNT_CREATED_SUCCESSFULLY.getMessage() + createAccounts.getFirst().getAccountNumber());
-        assertThat(createAccounts.getFirst().getBalance()).isZero();
+        new UserDashboard().open()
+                .createNewAccount()
+                .checkAlertMessageAndAccept(BankAlert.ACCOUNT_CREATED_SUCCESSFULLY.getMessage());
+        List<CreateAccountResponse> accounts = new UserSteps(user.getUsername(), user.getPassword()).getAllAccounts();
+        assertThat(accounts).hasSize(1);
+        assertThat(accounts.getFirst().getBalance()).isZero();
     }
 }

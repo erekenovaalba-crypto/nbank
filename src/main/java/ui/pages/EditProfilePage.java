@@ -29,4 +29,7 @@ public class EditProfilePage extends BasePage<EditProfilePage> {
         saveButton.click();
         return this;
     }
+    public UserDashboard goToDashboard() {
+        return getPage(UserDashboard.class).open();
+    }
 }
