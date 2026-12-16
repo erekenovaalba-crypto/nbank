@@ -19,8 +19,12 @@ public class Config {
         } catch (IOException e){
             throw  new RuntimeException("Fail to load " + CONFIG_FILE, e);
         }
-    }   public static String getProperty(String key){
-        return INSTANCE.properties.getProperty(key);
+    }
+
+    // значение из -Dключ=... (например, -DapiBaseUrl=...) важнее config.properties: так контейнеру можно сменить адреса без пересборки
+    public static String getProperty(String key){
+        String override = System.getProperty(key);
+        return override != null ? override : INSTANCE.properties.getProperty(key);
     }
 }
 
