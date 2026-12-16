@@ -28,4 +28,9 @@ public class EditProfilePage extends BasePage<EditProfilePage> {
         saveButton.click();
         return this;
     }
+
+    // переход на Dashboard, цепочка не прерывается
+    public UserDashboard goToDashboard() {
+        return getPage(UserDashboard.class).open();
+    }
 }

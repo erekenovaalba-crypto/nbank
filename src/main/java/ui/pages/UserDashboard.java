@@ -9,6 +9,7 @@ import static com.codeborne.selenide.Selenide.$;
 public class UserDashboard extends BasePage<UserDashboard>{
     // имя по умолчанию, пока пользователь не задал своё
     public static final String DEFAULT_USER_NAME = "noname";
+    private static final String WELCOME_MESSAGE_TEMPLATE = "Welcome, %s!";
 
     private final SelenideElement welcomeText = $(Selectors.byClassName("welcome-text"));
     private final SelenideElement createNewAccount = $(Selectors.byText("➕ Create New Account"));
@@ -24,8 +25,13 @@ public class UserDashboard extends BasePage<UserDashboard>{
         return this;
     }
 
+    // переход на страницу редактирования профиля, цепочка не прерывается
+    public EditProfilePage goToEditProfile() {
+        return getPage(EditProfilePage.class).open();
+    }
+
     // текст приветствия на Dashboard
     public static String welcomeMessage(String name){
-        return "Welcome, " + name + "!";
+        return String.format(WELCOME_MESSAGE_TEMPLATE, name);
     }
 }
