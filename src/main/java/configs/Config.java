@@ -19,7 +19,27 @@ public class Config {
         } catch (IOException e){
             throw  new RuntimeException("Fail to load " + CONFIG_FILE, e);
         }
-    }   public static String getProperty(String key){
+    }
+
+    // значение из -Dключ=... (например, -DapiBaseUrl=...) важнее config.properties: так контейнеру можно сменить адреса без пересборки
+    public static String getProperty(String key){
+        // ПРИОРИТЕТ 1 - это системное свойство baseApiUrl =..
+        String systemValue = System.getProperty(key);
+
+        if (systemValue != null) {
+            return systemValue;
+        }
+
+        // ПРИОРИТЕТ 2 - это переменная окружения baseApiUrl - BASEAPIURL
+        // admin.username -> ADMIN_USERNAME
+        String envKey = key.toUpperCase().replace('.', '_');
+
+        String envValue = System.getenv(envKey);
+        if (envValue != null) {
+            return envValue;
+        }
+
+        // ПРИОРИТЕТ 3 - это config.properties
         return INSTANCE.properties.getProperty(key);
     }
 }
