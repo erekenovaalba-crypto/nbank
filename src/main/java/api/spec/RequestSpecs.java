@@ -12,12 +12,13 @@ import org.apache.http.HttpHeaders;
 import api.requests.skelethon.Endpoint;
 import api.requests.skelethon.requesters.CrudRequester;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class RequestSpecs {
-    private static final Map<String, String> authHeaders = new HashMap<>(Map.of(AuthConstants.ADMIN_USERNAME, AuthConstants.ADMIN_AUTH_HEADER));
+    // кеш заголовков общий для всех потоков, поэтому потокобезопасная карта
+    private static final Map<String, String> authHeaders = new ConcurrentHashMap<>(Map.of(AuthConstants.ADMIN_USERNAME, AuthConstants.ADMIN_AUTH_HEADER));
 
     private RequestSpecs(){}
     private static RequestSpecBuilder defaultRequestBuilder(){
@@ -42,18 +43,16 @@ public class RequestSpecs {
                 .addHeader(HttpHeaders.AUTHORIZATION, getUserAuthHeader(username,password)).build();
     }
     public static String getUserAuthHeader(String username, String password) {
-        String userAuthHeader;
-        if (!authHeaders.containsKey(username)) {
-            userAuthHeader =
-                    new CrudRequester(
-                            RequestSpecs.unauthenticSpec(),
-                            Endpoint.LOGIN,
-                            ResponseSpecs.requestResponseOK())
-                            .post(LoginUserRequest.builder().username(username).password(password).build())
-                            .extract()
-                            .header(HttpHeaders.AUTHORIZATION);
-            authHeaders.put(username, userAuthHeader);
-        } else userAuthHeader = authHeaders.get(username);
-        return userAuthHeader;
+        return authHeaders.computeIfAbsent(username, name -> login(name, password));
+    }
+
+    private static String login(String username, String password) {
+        return new CrudRequester(
+                RequestSpecs.unauthenticSpec(),
+                Endpoint.LOGIN,
+                ResponseSpecs.requestResponseOK())
+                .post(LoginUserRequest.builder().username(username).password(password).build())
+                .extract()
+                .header(HttpHeaders.AUTHORIZATION);
     }
 }
